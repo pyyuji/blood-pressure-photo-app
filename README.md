@@ -45,3 +45,26 @@ iPhone の Safari で開いた場合は、「共有」→「ホーム画面に�
   - 強い影、大きな傾き・遠近歪み、画面の反射、撮影距離の極端なズレがあると誤読または未検出になります（その場合は空欄または一部候補のみ表示し、手入力で記録を続けられます）。
   - EXIF撮影日時が含まれない画像（SNS経由やスクリーンショット等）では現在時刻を勝手に補完せず、測定日時は空欄のまま手入力となります。
   - A&D UA-651MR の表示順（上から最高血圧・最低血圧・脈拍）と有効範囲（40〜260）を基準にしているため、異なるレイアウトの機種では調整が必要です。
+
+## AI読み取り（Gemini Vision API）を使う場合の設定手順
+
+横並びの血圧計や影・傾きがある写真でも高精度に読み取りたい場合は、**同意ON**にしたうえで中継サーバー（Cloudflare Workers 無料枠）経由で Gemini API を利用できます。APIキーはリポジトリやアプリ本体には入れません。
+
+### 1. Gemini API キーを取得する（無料枠）
+1. Google AI Studio（`https://aistudio.google.com/`）に Google アカウントでログインします。
+2. **Get API key → Create API key** からキーを発行し、控えます。
+
+### 2. 中継サーバー（Cloudflare Workers）を作成する（無料枠）
+1. Cloudflare（`https://dash.cloudflare.com/`）に無料登録してログインします。
+2. 左メニューの **Workers & Pages → Create → Create Worker** を選び、名前（例：`blood-pressure-vision-proxy`）を付けて作成します。
+3. **Edit code** を開き、このリポジトリの `worker/index.js` の中身をすべて貼り付けて **Deploy** します。
+4. 作成した Worker の **Settings → Variables and Secrets → Add** で次のように登録します：
+   - Type: **Secret**
+   - Variable name: **`GEMINI_API_KEY`**
+   - Value: 手順1で取得した Gemini API キー
+5. Worker の公開URL（例：`https://blood-pressure-vision-proxy.あなたのサブドメイン.workers.dev`）を控えます。
+
+### 3. アプリ側で有効にする
+1. アプリの「記録する」画面を開き、**「AI読み取り設定」** をタップします。
+2. **「AI読み取りを使う（写真を外部の中継サーバー経由でGeminiへ送信することに同意する）」** にチェックを入れます。
+3. **中継サーバーURL** に手順2のURLを貼り付けます（端末内にのみ保存されます）。

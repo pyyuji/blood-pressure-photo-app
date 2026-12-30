@@ -56,6 +56,7 @@ export function assignReadingsFromCandidates(
 }
 
 import { recognizeSevenSegmentFromImageData } from './sevenSegment';
+import { analyzePhotoWithVision, getVisionSettings } from './visionAnalyzer';
 
 async function extractResizedImageData(
   photo: Blob,
@@ -115,5 +116,17 @@ export function registerPhotoAnalyzer(analyzer: PhotoAnalyzer): void {
 }
 
 export async function analyzePhoto(photo: Blob): Promise<PhotoAnalysisResult> {
+  const settings = getVisionSettings();
+  if (settings.enabled && settings.endpointUrl.trim()) {
+    try {
+      return await analyzePhotoWithVision(photo, settings.endpointUrl);
+    } catch {
+      const local = await activeAnalyzer(photo);
+      return {
+        ...local,
+        note: 'AI読み取りに接続できなかったため、端末内判定へ切り替えました。写真を見ながら確認・入力してください。',
+      };
+    }
+  }
   return activeAnalyzer(photo);
 }

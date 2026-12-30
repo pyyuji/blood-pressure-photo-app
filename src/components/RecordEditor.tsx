@@ -5,6 +5,11 @@ import {
   inferPeriodFromDatetime,
 } from '../services/exif';
 import { analyzePhoto } from '../services/photoAnalyzer';
+import {
+  getVisionSettings,
+  saveVisionSettings,
+  type VisionSettings,
+} from '../services/visionAnalyzer';
 import { validateRecordInput } from '../services/stats';
 import { PhotoThumbnail } from './PhotoThumbnail';
 
@@ -44,32 +49,51 @@ export function RecordEditor({
   const [errors, setErrors] = useState<string[]>([]);
   const [pendingWarning, setPendingWarning] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [analyzing, setAnalyzing] = useState(false);
+  const [visionSettings, setVisionSettings] = useState<VisionSettings>(() =>
+    getVisionSettings(),
+  );
+
+  function updateVisionSettings(next: VisionSettings) {
+    setVisionSettings(next);
+    saveVisionSettings(next);
+  }
 
   async function handleFileSelected(file: File | undefined) {
     if (!file) return;
     setPhoto(file);
     setErrors([]);
+    setAnalyzing(true);
+    setAnalyzerNote(
+      visionSettings.enabled && visionSettings.endpointUrl.trim()
+        ? 'AIで読み取り中...'
+        : '写真を解析中...',
+    );
 
-    const [exifDatetime, analysis] = await Promise.all([
-      extractExifMeasuredAt(file),
-      analyzePhoto(file),
-    ]);
+    try {
+      const [exifDatetime, analysis] = await Promise.all([
+        extractExifMeasuredAt(file),
+        analyzePhoto(file),
+      ]);
 
-    if (exifDatetime) {
-      setMeasuredAt(exifDatetime);
-      setPeriod(inferPeriodFromDatetime(exifDatetime));
-      setExifMessage('写真のEXIFから撮影日時を入力しました。');
-    } else {
-      setExifMessage(
-        'EXIF撮影日時が見つかりませんでした。測定日時を手入力してください。',
-      );
+      if (exifDatetime) {
+        setMeasuredAt(exifDatetime);
+        setPeriod(inferPeriodFromDatetime(exifDatetime));
+        setExifMessage('写真のEXIFから撮影日時を入力しました。');
+      } else {
+        setExifMessage(
+          'EXIF撮影日時が見つかりませんでした。測定日時を手入力してください。',
+        );
+      }
+
+      if (analysis.systolic !== undefined) setSystolic(String(analysis.systolic));
+      if (analysis.diastolic !== undefined)
+        setDiastolic(String(analysis.diastolic));
+      if (analysis.pulse !== undefined) setPulse(String(analysis.pulse));
+      setAnalyzerNote(analysis.note ?? '');
+    } finally {
+      setAnalyzing(false);
     }
-
-    if (analysis.systolic !== undefined) setSystolic(String(analysis.systolic));
-    if (analysis.diastolic !== undefined)
-      setDiastolic(String(analysis.diastolic));
-    if (analysis.pulse !== undefined) setPulse(String(analysis.pulse));
-    setAnalyzerNote(analysis.note ?? '');
   }
 
   function handleMeasuredAtChange(value: string) {
@@ -197,6 +221,49 @@ export function RecordEditor({
 
         {exifMessage && <div className="alert alert-info">{exifMessage}</div>}
         {analyzerNote && <div className="alert alert-info">{analyzerNote}</div>}
+
+        <details className="vision-settings">
+          <summary className="vision-summary">
+            AI読み取り設定（{visionSettings.enabled ? 'ON・外部送信' : 'OFF・端末内のみ'}）
+          </summary>
+          <div className="vision-body">
+            <label className="vision-checkbox">
+              <input
+                type="checkbox"
+                checked={visionSettings.enabled}
+                onChange={(e) =>
+                  updateVisionSettings({
+                    ...visionSettings,
+                    enabled: e.target.checked,
+                  })
+                }
+              />
+              <span>
+                AI読み取りを使う（写真を外部の中継サーバー経由でGeminiへ送信することに同意する）
+              </span>
+            </label>
+            {visionSettings.enabled && (
+              <div className="field-group">
+                <label className="field-label" htmlFor="vision-endpoint">
+                  中継サーバーURL（Cloudflare Workers）
+                </label>
+                <input
+                  id="vision-endpoint"
+                  type="url"
+                  className="input"
+                  placeholder="https://blood-pressure-vision-proxy.xxx.workers.dev"
+                  value={visionSettings.endpointUrl}
+                  onChange={(e) =>
+                    updateVisionSettings({
+                      ...visionSettings,
+                      endpointUrl: e.target.value,
+                    })
+                  }
+                />
+              </div>
+            )}
+          </div>
+        </details>
       </div>
 
       <div className="card editor-section">
@@ -313,9 +380,9 @@ export function RecordEditor({
         <button
           type="submit"
           className="btn btn-primary btn-block"
-          disabled={saving}
+          disabled={saving || analyzing}
         >
-          {saving ? '保存中...' : '確認して保存する'}
+          {saving ? '保存中...' : analyzing ? '読み取り中...' : '確認して保存する'}
         </button>
       </div>
 

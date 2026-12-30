@@ -11,6 +11,7 @@ import { buildCsvContent, parseImportedRecords } from './csv';
 import { extractExifMeasuredAt, inferPeriodFromDatetime } from './exif';
 import { assignReadingsFromCandidates, isValidReadingCandidate } from './photoAnalyzer';
 import { recognizeSevenSegmentFromImageData } from './sevenSegment';
+import { analyzePhotoWithVision } from './visionAnalyzer';
 import { computePeriodAverage, validateRecordInput } from './stats';
 import { filterRecordsByRange } from '../components/BloodPressureChart';
 import type { BloodPressureRecord } from '../types/record';
@@ -211,5 +212,42 @@ describe('IndexedDB CRUD', () => {
     });
     expect(fallback.systolic).toBeUndefined();
     expect(fallback.method).toBe('seven-segment');
+  });
+
+  it('Vision API読み取りは同値(83/83)を保持し、範囲外(651)を除外する', async () => {
+    const mockFetch: typeof fetch = async () =>
+      new Response(
+        JSON.stringify({ systolic: 128, diastolic: 83, pulse: 83 }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+
+    const dummyBlob = new Blob(['dummy'], { type: 'image/jpeg' });
+    const res = await analyzePhotoWithVision(
+      dummyBlob,
+      'https://example.workers.dev',
+      mockFetch,
+      { imageBase64: 'AAAA', mimeType: 'image/jpeg' },
+    );
+    expect(res).toMatchObject({
+      systolic: 128,
+      diastolic: 83,
+      pulse: 83,
+      method: 'vision',
+    });
+
+    const outOfRangeFetch: typeof fetch = async () =>
+      new Response(
+        JSON.stringify({ systolic: 651, diastolic: 78, pulse: 64 }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    const filtered = await analyzePhotoWithVision(
+      dummyBlob,
+      'https://example.workers.dev',
+      outOfRangeFetch,
+      { imageBase64: 'AAAA', mimeType: 'image/jpeg' },
+    );
+    expect(filtered.systolic).toBeUndefined();
+    expect(filtered.diastolic).toBe(78);
+    expect(filtered.pulse).toBe(64);
   });
 });
