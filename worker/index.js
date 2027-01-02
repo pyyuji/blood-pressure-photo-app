@@ -64,7 +64,7 @@ export default {
       ].join('\n');
 
       const geminiUrl =
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${env.GEMINI_API_KEY}`;
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent?key=${env.GEMINI_API_KEY}`;
 
       const geminiRes = await fetch(geminiUrl, {
         method: 'POST',

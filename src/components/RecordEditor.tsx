@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import type { BloodPressureRecord, Period } from '../types/record';
 import {
   extractExifMeasuredAt,
+  formatLocalDatetimeInput,
   inferPeriodFromDatetime,
 } from '../services/exif';
 import { analyzePhoto } from '../services/photoAnalyzer';
@@ -59,7 +60,10 @@ export function RecordEditor({
     saveVisionSettings(next);
   }
 
-  async function handleFileSelected(file: File | undefined) {
+  async function handleFileSelected(
+    file: File | undefined,
+    isCameraCapture: boolean,
+  ) {
     if (!file) return;
     setPhoto(file);
     setErrors([]);
@@ -80,6 +84,13 @@ export function RecordEditor({
         setMeasuredAt(exifDatetime);
         setPeriod(inferPeriodFromDatetime(exifDatetime));
         setExifMessage('写真のEXIFから撮影日時を入力しました。');
+      } else if (isCameraCapture) {
+        const capturedAt = formatLocalDatetimeInput(new Date());
+        setMeasuredAt(capturedAt);
+        setPeriod(inferPeriodFromDatetime(capturedAt));
+        setExifMessage(
+          'アプリで撮影した日時を入力しました。必要に応じて修正できます。',
+        );
       } else {
         setExifMessage(
           'EXIF撮影日時が見つかりませんでした。測定日時を手入力してください。',
@@ -185,7 +196,7 @@ export function RecordEditor({
           capture="environment"
           className="sr-only-input"
           onChange={(e) => {
-            void handleFileSelected(e.target.files?.[0]);
+            void handleFileSelected(e.target.files?.[0], true);
             e.target.value = '';
           }}
         />
@@ -195,7 +206,7 @@ export function RecordEditor({
           accept="image/*"
           className="sr-only-input"
           onChange={(e) => {
-            void handleFileSelected(e.target.files?.[0]);
+            void handleFileSelected(e.target.files?.[0], false);
             e.target.value = '';
           }}
         />
